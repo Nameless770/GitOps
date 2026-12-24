@@ -1,0 +1,37 @@
+# k3s applies whatever is in its manifests folder, so the server installs Argo CD by itself
+# at first boot. From then on Argo CD installs and updates everything else from Git.
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: argocd
+  namespace: kube-system
+spec:
+  repo: https://argoproj.github.io/argo-helm
+  chart: argo-cd
+  version: 10.20.13
+  targetNamespace: argocd
+  createNamespace: true
+  valuesContent: |
+    global:
+      domain: argocd.localhost
+    configs:
+      cm:
+        url: http://argocd.localhost:8090
+        kustomize.buildOptions: --enable-helm
+        # GitHub cannot call a webhook on a laptop, so Argo CD asks for new commits instead.
+        timeout.reconciliation: 30s
+        timeout.reconciliation.jitter: 0s
+      params:
+        server.insecure: "true" # plain HTTP, published on 127.0.0.1 only
+        # A deployment that cannot finish gives up, so that the commit that fixes it gets its turn.
+        controller.sync.timeout.seconds: "120"
+      secret:
+        argocdServerAdminPassword: "${password_hash}"
+    dex:
+      enabled: false
+    notifications:
+      enabled: false
+    server:
+      ingress:
+        enabled: true
+        ingressClassName: traefik

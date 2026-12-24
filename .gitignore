@@ -1,0 +1,5 @@
+/cliniqo/
+/deploy-key*
+*.tfstate*
+.terraform/
+infra/kubeconfig

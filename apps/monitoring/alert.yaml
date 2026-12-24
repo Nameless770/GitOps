@@ -1,0 +1,18 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: cliniqo
+spec:
+  groups:
+    - name: cliniqo
+      rules:
+        - alert: CliniqoDown
+          # absent(): if the check itself stops reporting, nobody knows the site is up.
+          expr: probe_success{target="cliniqo"} == 0 or absent(probe_success{target="cliniqo"})
+          for: 1m
+          labels: { severity: critical }
+          annotations:
+            summary: Cliniqo is down
+            description: >-
+              http://cliniqo.localhost has not answered its health check for a minute. Start with
+              the last commit in this repository: git revert undoes a bad deployment.

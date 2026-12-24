@@ -1,0 +1,42 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+helmCharts:
+  - name: kube-prometheus-stack
+    repo: oci://ghcr.io/prometheus-community/charts
+    version: 96.9.3
+    releaseName: monitoring
+    namespace: monitoring
+    includeCRDs: true
+    valuesFile: values.yaml
+  - name: prometheus-blackbox-exporter
+    repo: oci://ghcr.io/prometheus-community/charts
+    version: 12.1.1
+    releaseName: blackbox
+    namespace: monitoring
+    valuesInline:
+      serviceMonitor:
+        enabled: true
+        defaults: { interval: 10s, scrapeTimeout: 8s }
+        targets:
+          # Asks for the site the way a visitor does: through the ingress, by host name. The
+          # answer covers the ingress, a pod and the database, so one check means "it works".
+          - name: cliniqo
+            url: http://traefik.kube-system/api/health
+            hostname: cliniqo.localhost
+resources:
+  - alert.yaml
+  - traefik.yaml
+patches:
+  # Prometheus' schemas are too big for an ordinary apply, so they get a server-side one. Only
+  # they: for a whole application it makes Argo CD compare by dry run, half a minute for these
+  # files, and with the dry run switched off it no longer notices a line removed from Git.
+  - target: { kind: CustomResourceDefinition }
+    patch: |
+      - op: add
+        path: /metadata/annotations/argocd.argoproj.io~1sync-options
+        value: ServerSideApply=true
+configMapGenerator:
+  - name: cliniqo-dashboard
+    namespace: monitoring
+    files: [cliniqo.json]
+    options: { disableNameSuffixHash: true } # Grafana's values name it

@@ -1,0 +1,34 @@
+# Every folder in apps/ is one application, deployed to the namespace of the same name.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: apps
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - git:
+        repoURL: ${repo}
+        revision: HEAD
+        directories: [{ path: apps/* }]
+  template:
+    metadata:
+      name: "{{ .path.basename }}"
+    spec:
+      project: default
+      source:
+        repoURL: ${repo}
+        targetRevision: HEAD
+        path: "{{ .path.path }}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{ .path.basename }}"
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        # A sync that fails or runs out of time tries again, with what Git says by then. Without
+        # this, a slow first download would be given up on, and never picked up again.
+        retry:
+          limit: -1
+          refresh: true
+          backoff: { duration: 5s, factor: 2, maxDuration: 1m }
+        syncOptions: [CreateNamespace=true, ApplyOutOfSyncOnly=true]

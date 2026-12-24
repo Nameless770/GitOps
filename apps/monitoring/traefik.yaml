@@ -1,0 +1,26 @@
+# Every request passes through Traefik (it comes with k3s), so it can count and time them
+# without any code in the app. It records status codes per route, never URLs: a clinic's
+# URLs can contain patient ids.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: traefik
+spec:
+  namespaceSelector: { matchNames: [kube-system] }
+  selector:
+    matchLabels: { app.kubernetes.io/name: traefik }
+  podMetricsEndpoints: [{ port: metrics }]
+---
+# Counted per route, because when no pod is left Traefik answers 503 itself and the count per
+# service misses it. The default steps (0.1, 0.3, 1.2, 5 seconds) are too coarse for a 20 ms page.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |
+    metrics:
+      prometheus:
+        addRoutersLabels: true
+        buckets: "0.005,0.01,0.025,0.05,0.1,0.25,0.5,1,2.5,5"
