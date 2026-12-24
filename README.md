@@ -5,9 +5,8 @@ app, on Kubernetes. One push to Cliniqo tests it, scans it, builds it and deploy
 Grafana shows it happening. Nobody runs a deploy command.
 
 ```mermaid
-flowchart LR
+flowchart TB
     dev(["git push"]) --> ci
-    browser(["Your browser"]) --> traefik
 
     subgraph github["GitHub"]
         ci["<b>GitHub Actions</b><br/>test, build, scan with Trivy"]
@@ -19,23 +18,21 @@ flowchart LR
     end
 
     subgraph k3s["k3s server, created by Terraform"]
-        argo["<b>Argo CD</b>"]
-        traefik["Traefik"]
+        argo["<b>Argo CD</b><br/>makes it so"]
         subgraph app["cliniqo"]
+            direction LR
             pods["<b>Cliniqo</b><br/>2 to 4 pods"] --> db[("PostgreSQL")]
         end
         subgraph mon["monitoring"]
+            direction LR
             prom["<b>Prometheus</b><br/>and the alert"] --> grafana["<b>Grafana</b>"]
         end
-        traefik --> pods
-        argo -- "makes it so" --> app
-        argo -- "makes it so" --> mon
-        prom -. "is the site up?" .-> traefik
+        argo --> app & mon
+        mon -. "is the site up?" .-> app
     end
 
-    deploy -- "read every 30 s" --> argo
-    repo -- "read every 30 s" --> argo
-    registry -- "image" --> pods
+    deploy & repo -- "read every 30 s" --> argo
+    registry -- "image" --> app
 ```
 
 Git is the only way in. CI cannot reach the cluster: it commits a version number to Cliniqo's
