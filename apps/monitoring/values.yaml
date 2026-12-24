@@ -50,6 +50,14 @@ grafana:
   grafana.ini:
     auth.anonymous: { enabled: true, org_role: Viewer } # look, don't touch; no patient data here
     analytics: { check_for_updates: false, reporting_enabled: false }
+    # Only Prometheus is used here. Grafana would download all of these too, at every fresh start.
+    plugins:
+      disable_plugins: >-
+        cloudwatch, elasticsearch, grafana-advisor-app, grafana-assistantonboarding-app,
+        grafana-azure-monitor-datasource, grafana-exploretraces-app, grafana-lokiexplore-app,
+        grafana-metricsdrilldown-app, grafana-postgresql-datasource, grafana-pyroscope-app,
+        grafana-pyroscope-datasource, influxdb, jaeger, loki, mssql, mysql, opentsdb,
+        stackdriver, tempo, zipkin
     dashboards: { default_home_dashboard_path: /var/lib/grafana/dashboards/default/cliniqo.json }
   datasources:
     datasources.yaml:
