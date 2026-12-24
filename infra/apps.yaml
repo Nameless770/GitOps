@@ -1,4 +1,5 @@
-# Every folder in apps/ is one application, deployed to the namespace of the same name.
+# Every folder in apps/ is one application, deployed to the namespace of the same name. The
+# repositories to look in are listed in main.tf.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -7,18 +8,21 @@ metadata:
 spec:
   goTemplate: true
   generators:
+%{ for repo, branch in sources ~}
     - git:
         repoURL: ${repo}
-        revision: HEAD
+        revision: ${branch}
         directories: [{ path: apps/* }]
+        values: { repo: "${repo}", branch: ${branch} }
+%{ endfor ~}
   template:
     metadata:
       name: "{{ .path.basename }}"
     spec:
       project: default
       source:
-        repoURL: ${repo}
-        targetRevision: HEAD
+        repoURL: "{{ .values.repo }}"
+        targetRevision: "{{ .values.branch }}"
         path: "{{ .path.path }}"
       destination:
         server: https://kubernetes.default.svc

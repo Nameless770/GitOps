@@ -7,9 +7,13 @@ terraform {
   }
 }
 
-variable "repo" {
-  description = "The Git repository Argo CD deploys from."
-  default     = "https://github.com/Nameless770/GitOps.git"
+variable "sources" {
+  description = "Where Argo CD looks for applications: Git repositories, and the branch of each."
+  type        = map(string)
+  default = {
+    "https://github.com/Nameless770/GitOps.git"  = "main"
+    "https://github.com/Nameless770/Cliniqo.git" = "deploy"
+  }
 }
 
 # ---------------------------------------------------------------- secrets ---
@@ -73,7 +77,7 @@ locals {
       })],
     ))
     "argocd.yaml" = templatefile("${path.module}/argocd.yaml", { password_hash = random_password.this["argocd"].bcrypt_hash })
-    "apps.yaml"   = templatefile("${path.module}/apps.yaml", { repo = var.repo })
+    "apps.yaml"   = templatefile("${path.module}/apps.yaml", { sources = var.sources })
   }
 }
 

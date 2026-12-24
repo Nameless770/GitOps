@@ -12,9 +12,10 @@ flowchart LR
     subgraph github["GitHub"]
         ci["<b>GitHub Actions</b><br/>test, build, scan with Trivy"]
         registry[("Container<br/>registry")]
-        repo[("<b>This repository</b><br/>what should be running")]
+        deploy[("<b>Cliniqo's deploy branch</b><br/>which version runs")]
+        repo[("<b>This repository</b><br/>the platform around it")]
         ci -- "pushes the image" --> registry
-        ci -- "commits its tag" --> repo
+        ci -- "commits its tag" --> deploy
     end
 
     subgraph k3s["k3s server, created by Terraform"]
@@ -32,13 +33,15 @@ flowchart LR
         prom -. "is the site up?" .-> traefik
     end
 
+    deploy -- "read every 30 s" --> argo
     repo -- "read every 30 s" --> argo
     registry -- "image" --> pods
 ```
 
-Git is the only way in. CI cannot reach the cluster: it commits a version number here, and
-Argo CD, inside the cluster, makes reality match. So the history of this repository is the
-history of what ran, and undoing a deployment is `git revert`.
+Git is the only way in. CI cannot reach the cluster: it commits a version number to Cliniqo's
+[`deploy` branch](https://github.com/Nameless770/Cliniqo/tree/deploy), and Argo CD, inside the
+cluster, makes reality match. So the history of that branch is the history of what ran, and
+undoing a deployment is `git revert`.
 
 ![The dashboard during an outage and its recovery](docs/grafana.png)
 
@@ -66,52 +69,36 @@ It did not go this well the first time. The drills found four mistakes in this s
   refused the fix as already tried. Now a stuck deployment gives up after two minutes and
   retries with the newest commit ([`infra/apps.yaml`](infra/apps.yaml)).
 - **Kubernetes kept the broken database pod** even after its settings were fixed. Now it is
-  replaced ([`apps/cliniqo/postgres.yaml`](apps/cliniqo/postgres.yaml)).
+  replaced ([`postgres.yaml`](https://github.com/Nameless770/Cliniqo/blob/deploy/apps/cliniqo/postgres.yaml)).
 - **The dashboard showed no failing requests while everything was down,** because it counted the
   answers of a service with no pods left. Now it counts at the front door
   ([`apps/monitoring/traefik.yaml`](apps/monitoring/traefik.yaml)).
 
-To repeat them, open Grafana and:
+To repeat them, open Grafana, and kill a pod:
 
-- **Kill a pod.**
+```powershell
+kubectl -n cliniqo delete (kubectl -n cliniqo get pods -l app=cliniqo -o name)[0] --grace-period=0 --force
+```
 
-  ```powershell
-  kubectl -n cliniqo delete (kubectl -n cliniqo get pods -l app=cliniqo -o name)[0] --grace-period=0 --force
-  ```
+The other two are commits to the `deploy` branch. Get it once, into a folder of its own:
 
-- **Ship a crash.** In `apps/cliniqo/cliniqo.yaml`, add `command: [node, missing.js]` under
-  `image: cliniqo`. Commit and push.
-- **Cause an outage.** In `apps/cliniqo/postgres.yaml`, change `/tls/tls.crt` to `/tls/nope.crt`.
-  Commit and push.
+```powershell
+git clone --branch deploy https://github.com/Nameless770/Cliniqo.git deploy
+```
 
-Undo either commit with `git revert HEAD` and a push.
+- **Ship a crash.** In `deploy/apps/cliniqo/cliniqo.yaml`, add `command: [node, missing.js]`
+  under `image: cliniqo`. Commit and push.
+- **Cause an outage.** In `deploy/apps/cliniqo/postgres.yaml`, change `/tls/tls.crt` to
+  `/tls/nope.crt`. Commit and push.
+
+Undo either commit with `git revert HEAD` and a push. CI commits to this branch too, so
+`git pull` before you start.
 
 ## Run it
 
 You need Docker with 3 GB of memory to spare, [Terraform](https://developer.hashicorp.com/terraform/install)
-and `kubectl`. The commands are for PowerShell.
-
-### Once: connect the two repositories
-
-1. Put this repository on GitHub, public, as `Nameless770/GitOps`.
-2. Make a key that lets Cliniqo's CI commit here, and nowhere else. Press Enter twice when it
-   asks for a passphrase:
-
-   ```powershell
-   ssh-keygen -t ed25519 -f deploy-key
-   ```
-
-   - `deploy-key.pub` goes in **this** repository: Settings → Deploy keys → Add, and tick
-     _Allow write access_.
-   - `deploy-key` goes in **Cliniqo**: Settings → Secrets and variables → Actions → New
-     repository secret, named `GITOPS_DEPLOY_KEY`.
-   - Then delete both files.
-3. Push to Cliniqo's `main` and wait for CI to finish. It writes the first version number into
-   [`apps/cliniqo/kustomization.yaml`](apps/cliniqo/kustomization.yaml).
-4. Make the image public, since the cluster downloads it without a password: your GitHub
-   profile → Packages → cliniqo → Package settings → Change visibility.
-
-### Start it
+and `kubectl`. Both repositories and the image are public, so there is nothing to sign in to. The
+commands are for PowerShell.
 
 ```powershell
 terraform -chdir=infra init
@@ -148,13 +135,23 @@ If the page is blank after the first sign-in, reload it: a known bug in Cliniqo.
 after a reboot. `terraform -chdir=infra destroy` removes it, **database included**. So does any
 change to `infra/`: Terraform then replaces the server, and Argo CD rebuilds it from Git.
 
+### Your own copy
+
+1. Fork both repositories, with all their branches. Put your name in place of `Nameless770` in
+   `infra/main.tf`, in Cliniqo's `ci.yml`, and in `kustomization.yaml` on its `deploy` branch.
+2. Turn on Actions in your Cliniqo fork, push to its `main`, and wait for CI to finish.
+3. Make the image public, since the cluster downloads it without a password: your GitHub
+   profile → Packages → cliniqo → Package settings → Change visibility.
+
+There are no keys or secrets to set up.
+
 ## What is where
 
 | | |
 | --- | --- |
 | [`infra/`](infra) | Terraform: the network, the k3s server, the passwords, and Argo CD |
-| [`apps/cliniqo/`](apps/cliniqo) | The app, its database and its migrations |
 | [`apps/monitoring/`](apps/monitoring) | Prometheus, Grafana, the dashboard and the alert |
+| [Cliniqo's `deploy` branch](https://github.com/Nameless770/Cliniqo/tree/deploy) | The app, its database and its migrations, and the version that runs |
 | [Cliniqo's `ci.yml`](https://github.com/Nameless770/Cliniqo/blob/main/.github/workflows/ci.yml) | Test, build, scan, push, and the commit that deploys |
 
 A new folder in `apps/` is a new application: Argo CD finds it and deploys it to a namespace of
@@ -164,8 +161,10 @@ the same name.
 
 - **No patient data.** This is a laptop, not a host with a signed Business Associate Agreement,
   so Cliniqo runs here in staging mode with invented patients.
-- **A leaked CI key cannot touch the cluster.** It can commit to this repository, where the
-  commit is visible and can be reverted.
+- **CI has no key to leak.** It commits with the token GitHub makes for each job, which ends with
+  that job, and only the last job gets one that can write. Such a token cannot write to another
+  repository, which is why the version lives on a branch of Cliniqo and not here. Nothing on
+  GitHub can reach the cluster.
 - **The scanner is pinned by digest.** In March 2026 the popular Trivy GitHub Action was
   [turned into a credential stealer](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)
   by moving its version tags. A digest cannot be moved.
