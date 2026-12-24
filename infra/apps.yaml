@@ -1,5 +1,5 @@
-# Every folder in apps/ is one application, deployed to the namespace of the same name. The
-# repositories to look in are listed in main.tf.
+# Every folder in apps/ is one application, deployed to the namespace its name starts with:
+# cliniqo-postgres goes to cliniqo. The repositories to look in are listed in main.tf.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -26,13 +26,13 @@ spec:
         path: "{{ .path.path }}"
       destination:
         server: https://kubernetes.default.svc
-        namespace: "{{ .path.basename }}"
+        namespace: '{{ .path.basename | splitList "-" | first }}'
       syncPolicy:
         automated: { prune: true, selfHeal: true }
-        # A sync that fails or runs out of time tries again, with what Git says by then. Without
-        # this, a slow first download would be given up on, and never picked up again.
+        # A sync that fails is tried again, with what Git says by then. One that Argo CD ends for
+        # taking too long is not, so there is no such limit: see Cliniqo's migrate.yaml.
         retry:
           limit: -1
           refresh: true
-          backoff: { duration: 5s, factor: 2, maxDuration: 1m }
+          backoff: { duration: 5s, factor: 2, maxDuration: 30s }
         syncOptions: [CreateNamespace=true, ApplyOutOfSyncOnly=true]

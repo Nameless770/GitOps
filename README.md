@@ -54,27 +54,33 @@ is given: Argo CD needs up to a minute to notice a commit.
 | --- | --- | --- |
 | **A pod**, killed without warning | A new one was ready 7 seconds later. | Nothing: 279 of 279 requests answered |
 | **A release** that crashes on start | The new pod kept crashing, so the old version was never taken down. `git revert` removed it in 28 to 63 seconds. | Nothing: 1,780 of 1,780 requests answered |
-| **The database**, with a wrong setting in a commit | The site went down, and the alert fired a minute and a half later. `git revert` alone brought the site back in 38 to 44 seconds. | A 2 minute outage, most of it waiting for the alert |
+| **The database**, with a wrong setting in a commit | The site went down, and the alert fired a minute and a half later. `git revert` alone brought the site back in 23 to 65 seconds. | An outage of up to two and a half minutes, most of it waiting for the alert |
 | **The cluster**, by editing the app and deleting its Service by hand | Argo CD put back what Git says in 4 to 6 seconds. | 4 seconds of errors |
 
 For comparison, a good release takes 35 to 80 seconds from commit to serving everywhere, and no
 request is lost.
 
-It did not go this well the first time. The drills found four mistakes in this setup, all fixed:
+It did not go this well the first time. Five mistakes in this setup came to light, all fixed:
 
 - **A commit that only removed a line was never deployed,** while Argo CD reported that all was
   well. It was comparing in a way that cannot see removals
   ([`apps/monitoring/kustomization.yaml`](apps/monitoring/kustomization.yaml) has the reason).
 - **`git revert` did not end the outage.** Argo CD kept waiting for the broken database, then
-  refused the fix as already tried. Now a stuck deployment gives up after two minutes and
-  retries with the newest commit ([`infra/apps.yaml`](infra/apps.yaml)).
+  refused the fix as already tried. Now the database is an application of its own, and a release
+  never waits for it
+  ([`postgres.yaml`](https://github.com/Nameless770/Cliniqo/blob/deploy/apps/cliniqo-postgres/postgres.yaml)).
 - **Kubernetes kept the broken database pod** even after its settings were fixed. Now it is
-  replaced ([`postgres.yaml`](https://github.com/Nameless770/Cliniqo/blob/deploy/apps/cliniqo/postgres.yaml)).
+  replaced: see `podManagementPolicy` in the same file.
+- **On a slow connection, the first start never finished.** The first cure for the waiting was a
+  two minute limit in Argo CD. The app's image took longer to download, and Argo CD does not
+  retry a deployment that it stopped itself. Now only the migrations have a limit. They fail when
+  it runs out, and what fails is retried with the newest commit
+  ([`migrate.yaml`](https://github.com/Nameless770/Cliniqo/blob/deploy/apps/cliniqo/migrate.yaml)).
 - **The dashboard showed no failing requests while everything was down,** because it counted the
   answers of a service with no pods left. Now it counts at the front door
   ([`apps/monitoring/traefik.yaml`](apps/monitoring/traefik.yaml)).
 
-To repeat them, open Grafana, and kill a pod:
+To repeat the drills, open Grafana, and kill a pod:
 
 ```powershell
 kubectl -n cliniqo delete (kubectl -n cliniqo get pods -l app=cliniqo -o name)[0] --grace-period=0 --force
@@ -88,8 +94,8 @@ git clone --branch deploy https://github.com/Nameless770/Cliniqo.git deploy
 
 - **Ship a crash.** In `deploy/apps/cliniqo/cliniqo.yaml`, add `command: [node, missing.js]`
   under `image: cliniqo`. Commit and push.
-- **Cause an outage.** In `deploy/apps/cliniqo/postgres.yaml`, change `/tls/tls.crt` to
-  `/tls/nope.crt`. Commit and push.
+- **Cause an outage.** In `deploy/apps/cliniqo-postgres/postgres.yaml`, change `/tls/tls.crt`
+  to `/tls/nope.crt`. Commit and push.
 
 Undo either commit with `git revert HEAD` and a push. CI commits to this branch too, so
 `git pull` before you start.
@@ -108,7 +114,8 @@ terraform -chdir=infra init
 terraform -chdir=infra apply
 ```
 
-The first start downloads about 1.2 GB. When it settles, these answer, on this machine only:
+The first start downloads about 1.2 GB, so it can take a quarter of an hour. When it settles,
+these answer, on this machine only:
 
 | | |
 | --- | --- |
@@ -140,10 +147,9 @@ change to `infra/`: Terraform then replaces the server, and Argo CD rebuilds it 
 1. Fork both repositories, with all their branches. Put your name in place of `Nameless770` in
    `infra/main.tf`, in Cliniqo's `ci.yml`, and in `kustomization.yaml` on its `deploy` branch.
 2. Turn on Actions in your Cliniqo fork, push to its `main`, and wait for CI to finish.
-3. Make the image public, since the cluster downloads it without a password: your GitHub
-   profile → Packages → cliniqo → Package settings → Change visibility.
 
-There are no keys or secrets to set up.
+There are no keys or secrets to set up, and the image is as public as the repository it is
+built from.
 
 ## What is where
 
@@ -154,8 +160,8 @@ There are no keys or secrets to set up.
 | [Cliniqo's `deploy` branch](https://github.com/Nameless770/Cliniqo/tree/deploy) | The app, its database and its migrations, and the version that runs |
 | [Cliniqo's `ci.yml`](https://github.com/Nameless770/Cliniqo/blob/main/.github/workflows/ci.yml) | Test, build, scan, push, and the commit that deploys |
 
-A new folder in `apps/` is a new application: Argo CD finds it and deploys it to a namespace of
-the same name.
+A new folder in `apps/` is a new application. Argo CD finds it and deploys it to the namespace its
+name starts with, so `cliniqo-postgres` goes to `cliniqo`.
 
 ## Decisions worth knowing
 

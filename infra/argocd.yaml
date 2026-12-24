@@ -23,8 +23,6 @@ spec:
         timeout.reconciliation.jitter: 0s
       params:
         server.insecure: "true" # plain HTTP, published on 127.0.0.1 only
-        # A deployment that cannot finish gives up, so that the commit that fixes it gets its turn.
-        controller.sync.timeout.seconds: "120"
       secret:
         argocdServerAdminPassword: "${password_hash}"
     dex:
