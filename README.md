@@ -54,8 +54,9 @@ is given: Argo CD needs up to a minute to notice a commit.
 | **The database**, with a wrong setting in a commit | The site went down, and the alert fired a minute and a half later. `git revert` alone brought the site back in 23 to 65 seconds. | An outage of up to two and a half minutes, most of it waiting for the alert |
 | **The cluster**, by editing the app and deleting its Service by hand | Argo CD put back what Git says in 4 to 6 seconds. | 4 seconds of errors |
 
-For comparison, a good release takes 35 to 80 seconds from commit to serving everywhere, and no
-request is lost.
+For comparison, a good release takes 35 to 80 seconds from commit to serving everywhere, plus the
+download of its image, and no request is lost. The first real one took 7 minutes 40 seconds from
+`git push`: five on GitHub for the tests, the build and the scan, and 42 seconds for the download.
 
 It did not go this well the first time. Five mistakes in this setup came to light, all fixed:
 
@@ -130,8 +131,6 @@ $env:KUBECONFIG = "$PWD\infra\kubeconfig"
 ```powershell
 kubectl -n cliniqo exec deploy/cliniqo -- env ALLOW_SEED_DATA=true node scripts/seed-dev.js
 ```
-
-If the page is blank after the first sign-in, reload it: a known bug in Cliniqo.
 
 ### Stop it
 
