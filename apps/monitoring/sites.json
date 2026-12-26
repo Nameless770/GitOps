@@ -68,7 +68,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "probe_success{target=\"$site\"}",
+     "expr": "max(probe_success{target=\"$site\"})",
      "legendFormat": "__auto",
      "instant": true,
      "range": false
@@ -362,7 +362,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "probe_success{target=\"$site\"}",
+     "expr": "max(probe_success{target=\"$site\"})",
      "legendFormat": "Site",
      "instant": false,
      "range": true

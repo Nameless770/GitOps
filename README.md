@@ -14,7 +14,7 @@ flowchart TB
         ci["<b>GitHub Actions</b><br/>test, build, scan with Trivy"]
         registry[("Container<br/>registry")]
         deploy[("<b>Each site's deploy branch</b><br/>which version runs")]
-        repo[("<b>This repository</b><br/>the sites, and the<br/>platform around them")]
+        repo[("<b>This repository</b><br/>the sites, and the platform around them")]
         ci -- "pushes the image" --> registry
         ci -- "commits its tag" --> deploy
     end
