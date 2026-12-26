@@ -1,5 +1,5 @@
-# The CircuitLab API and its documentation. The desktop app cannot use this copy on Windows, where
-# browsers know names that end in .localhost but Node does not.
+# The CircuitLab API and its documentation. The desktop app can use it as well: Settings, then the
+# server address.
 repo: https://github.com/Nameless770/CircuitLab.git
 image: ghcr.io/nameless770/circuitlab
 port: 3000
