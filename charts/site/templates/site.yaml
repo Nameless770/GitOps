@@ -1,0 +1,201 @@
+{{- /* The site is one public container, and services are the ones it needs. All are described in
+       the same words, so they all come out of the same lines. example.yaml explains the words. */}}
+{{- define "site.container" -}}
+image: {{ if contains ":" (base .image) }}{{ .image }}{{ else }}{{ .image }}:{{ required (printf "%s has no version: write one after it, as in %s:1.0, or set repo and release that repository once" .image .image) .version }}{{ end }}
+{{- $secrets := .secrets | default list }}
+{{- if or $secrets .environment }}
+env:
+  {{- range $secrets }}
+  - name: {{ . }}
+    valueFrom: { secretKeyRef: { name: {{ include "site.secret" . }}, key: value } }
+  {{- end }}
+  {{- range $name, $value := .environment }}
+  {{- if contains "${" (toString $value) }}{{ fail (printf "%s: ${...} is for Docker Compose. Here, write $(NAME) for a name under secrets, and anything else as it is" $name) }}{{ end }}
+  {{- if not (has $name $secrets) }}
+  - name: {{ $name }}
+    value: {{ ternary $value (toJson $value) (kindIs "string" $value) | quote }}
+  {{- end }}
+  {{- end }}
+{{- end }}
+resources:
+  requests: { cpu: 100m, memory: 64Mi }
+  limits: { memory: {{ .memory | default "512Mi" }} }
+securityContext: { allowPrivilegeEscalation: false }
+{{- with .storage }}
+volumeMounts: [{ name: data, mountPath: {{ . }} }]
+{{- end }}
+{{- end }}
+
+{{- define "site.secret" }}{{ . | lower | replace "_" "-" }}{{ end }}
+
+{{- $site := .Release.Name }}
+{{- $host := printf "%s.localhost" $site }}
+{{- $public := omit .Values "repo" "version" "services" }}
+{{- $services := .Values.services | default dict }}
+{{- if not (regexMatch "^[a-z]([a-z0-9-]*[a-z0-9])?$" $site) }}{{ fail (printf "a site cannot be called %s: it has to start with a letter, and have only letters, digits and dashes" $site) }}{{ end }}
+{{- if has $site (list "argocd" "grafana" "kube-system" "monitoring" "prometheus") }}{{ fail (printf "the platform itself uses the name %s: give the site another one" $site) }}{{ end }}
+{{- if hasKey $services $site }}{{ fail (printf "the site is called %s already: give that service another name" $site) }}{{ end }}
+{{- $secrets := list }}
+{{- range $name, $c := merge (dict $site $public) $services }}
+{{- $secrets = concat $secrets ($c.secrets | default list) }}
+{{- /* A StatefulSet never runs two at once on the same files. */}}
+{{- $kind := $c.storage | empty | ternary "Deployment" "StatefulSet" }}
+---
+apiVersion: apps/v1
+kind: {{ $kind }}
+metadata:
+  name: {{ $name }}
+spec:
+  {{- if not $c.maxReplicas }}
+  replicas: {{ $c.replicas | default 1 }}
+  {{- end }}
+  selector:
+    matchLabels: { app: {{ $name }} }
+  {{- if $c.storage }}
+  serviceName: {{ $name }}
+  podManagementPolicy: Parallel # the default never replaces a broken pod, not even with a fixed one
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: { storage: 1Gi }
+  {{- else }}
+  progressDeadlineSeconds: 120 # then Argo CD calls the release broken; the old version still serves
+  {{- end }}
+  template:
+    metadata:
+      labels: { app: {{ $name }} }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false # or a service called redis would set REDIS_PORT to tcp://...
+      securityContext:
+        seccompProfile: { type: RuntimeDefault }
+      {{- with $c.migrate }}
+      initContainers:
+        - name: migrate
+          command: {{ toJson . }}
+          {{- include "site.container" (merge (dict "version" $.Values.version) $c) | nindent 10 }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          {{- with $c.command }}
+          args: {{ toJson . }}
+          {{- end }}
+          {{- include "site.container" (merge (dict "version" $.Values.version) $c) | nindent 10 }}
+          {{- if $c.port }}
+          ports: [{ containerPort: {{ $c.port }} }]
+          {{- end }}
+          {{- if or $c.port $c.health }}
+          readinessProbe:
+            {{- if kindIs "slice" $c.health }}
+            exec: { command: {{ toJson $c.health }} }
+            {{- else if or $c.health (eq $name $site) }}
+            httpGet:
+              path: {{ $c.health | default "/" | quote }}
+              port: {{ $c.port }}
+              httpHeaders: [{ name: Host, value: {{ $host }} }] # some sites refuse a bare address
+            {{- else }}
+            tcpSocket: { port: {{ $c.port }} }
+            {{- end }}
+            periodSeconds: 5
+            timeoutSeconds: 5
+          {{- end }}
+          {{- if and $c.port (not $c.storage) }}
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 } # let the ingress stop sending requests first
+          {{- end }}
+{{- if $c.port }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  {{- if $c.storage }}
+  publishNotReadyAddresses: true # MongoDB has to find itself by name before it can be ready
+  {{- end }}
+  selector: { app: {{ $name }} }
+  ports: [{ port: {{ eq $name $site | ternary 80 $c.port }}, targetPort: {{ $c.port }} }]
+{{- end }}
+{{- if $c.maxReplicas }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: {{ $kind }}, name: {{ $name }} }
+  minReplicas: {{ $c.replicas | default 1 }}
+  maxReplicas: {{ $c.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+{{- end }}
+{{- end }}
+{{- range $secrets | uniq }}
+---
+# A new value every time this is rendered, but Argo CD keeps the first one: see ignoreDifferences in
+# apps/argocd-sites. One Secret per value, or a name added later would be ignored as well.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "site.secret" . }}
+  annotations:
+    # Outlives the site, like the files in storage. A database keeps the password it began with.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    argocd.argoproj.io/compare-options: IgnoreExtraneous
+data:
+  value: {{ randAlphaNum 40 | b64enc }}
+{{- end }}
+---
+# Reachable from this site's own containers and through the ingress. Not from other sites.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $site }}
+spec:
+  podSelector: {}
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $site }}
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: {{ $host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: {{ $site }}, port: { number: 80 } }
+---
+# Asks for the site the way a visitor does, so that one check means "it works". The dashboard and
+# the alert pick it up by themselves.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: {{ $site }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true # a new server has no Probes yet
+spec:
+  interval: 10s
+  scrapeTimeout: 8s
+  prober: { url: "blackbox-prometheus-blackbox-exporter.monitoring:9115" }
+  module: site
+  params: [{ name: hostname, values: [{{ $host }}] }]
+  targets:
+    staticConfig:
+      static: ["http://traefik.kube-system{{ kindIs "string" $public.health | ternary $public.health "/" }}"]
+      labels: { target: {{ $site }} }

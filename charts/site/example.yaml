@@ -1,0 +1,42 @@
+# Every setting a site can have. Only image and port are needed: sites/README.md shows how to start.
+# The words are those of Docker Compose where they mean the same.
+#
+# This would be sites/shop.yaml, so the site is called shop: http://shop.localhost:8090
+
+# The site's own repository. Every release there puts its version here, by itself.
+repo: https://github.com/you/shop.git
+
+# The container that visitors reach.
+image: ghcr.io/you/shop # without a version it gets the one last released; others need their own
+port: 3000 # where the site listens
+health: /health # a page that answers when all is well, and / if this line is left out
+migrate: [node, migrate.js] # runs before a new version starts; if it fails, the old one stays
+memory: 384Mi # what it may use before it is restarted, 512Mi if left out
+replicas: 2 # copies that run at the same time, 1 if left out
+maxReplicas: 4 # more copies start when the processor is busy; left out, the number stays the same
+
+# Passwords and keys. The platform makes up each one once and keeps it out of Git. Containers that
+# list the same name get the same value. For a key that comes from somewhere else, such as a
+# payment provider, sites/README.md shows how to put in the real one.
+secrets: [SESSION_SECRET, POSTGRES_PASSWORD]
+environment:
+  DATABASE_URL: postgresql://shop:$(POSTGRES_PASSWORD)@postgres:5432/shop
+  REDIS_URL: redis://redis:6379
+
+# What the site needs beside it. Each can be reached by its name, by this site only, and takes the
+# same settings as above.
+services:
+  worker:
+    image: ghcr.io/you/shop
+    command: [node, worker.js] # instead of the image's own command
+    environment: { REDIS_URL: "redis://redis:6379" }
+  postgres:
+    image: postgres:18-alpine
+    port: 5432
+    storage: /var/lib/postgresql # files in here outlive a release; everything else does not
+    secrets: [POSTGRES_PASSWORD]
+    environment: { POSTGRES_USER: shop, POSTGRES_DB: shop }
+  redis:
+    image: redis:8-alpine
+    port: 6379
+    health: [redis-cli, ping] # a command to run inside it, instead of a page

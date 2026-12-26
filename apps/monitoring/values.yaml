@@ -12,7 +12,7 @@ kubeScheduler: { enabled: false }
 kubelet:
   serviceMonitor: { kubelet: false, probes: false } # leaves CPU and memory per container
 kube-state-metrics:
-  collectors: [deployments, pods]
+  collectors: [horizontalpodautoscalers, pods]
   resources:
     limits: { memory: 96Mi }
 
@@ -37,6 +37,7 @@ prometheus:
       limits: { memory: 512Mi }
     # Pick up every monitor and rule in the cluster, not only the ones this chart made.
     podMonitorSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
     ruleSelectorNilUsesHelmValues: false
     serviceMonitorSelectorNilUsesHelmValues: false
 
@@ -58,7 +59,7 @@ grafana:
         grafana-metricsdrilldown-app, grafana-postgresql-datasource, grafana-pyroscope-app,
         grafana-pyroscope-datasource, influxdb, jaeger, loki, mssql, mysql, opentsdb,
         stackdriver, tempo, zipkin
-    dashboards: { default_home_dashboard_path: /var/lib/grafana/dashboards/default/cliniqo.json }
+    dashboards: { default_home_dashboard_path: /var/lib/grafana/dashboards/default/sites.json }
   datasources:
     datasources.yaml:
       apiVersion: 1
@@ -74,7 +75,7 @@ grafana:
       apiVersion: 1
       providers:
         - { name: default, type: file, options: { path: /var/lib/grafana/dashboards/default } }
-  dashboardsConfigMaps: { default: cliniqo-dashboard }
+  dashboardsConfigMaps: { default: sites-dashboard }
   defaultDashboardsEnabled: false
   sidecar:
     dashboards: { enabled: false }

@@ -1,0 +1,47 @@
+# Every file in sites/ is a site. It is named after its file, runs as charts/site describes, and
+# has a namespace of its own. This list lives here and not in infra/ because a change there
+# replaces the server, databases included.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: sites
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - git:
+        repoURL: &platform https://github.com/Nameless770/GitOps.git
+        revision: main
+        files: [{ path: sites/*.yaml }, { path: sites/*.yml }]
+        requeueAfterSeconds: 30
+        values: { platform: *platform }
+  template:
+    metadata:
+      name: &name '{{ .path.filename | trimSuffix (ext .path.filename) | normalize }}'
+    spec:
+      project: default
+      sources:
+        - repoURL: *platform
+          targetRevision: main
+          path: charts/site
+          helm:
+            valueFiles: ["../../{{ .path.path }}/{{ .path.filename }}", $released/version.yaml]
+            ignoreMissingValueFiles: true
+        # The version that runs is on the deploy branch of the site's own repository, where its CI
+        # can write without a key. A site without a repository has its version in its file, so for
+        # that one this looks here, where there is no version.yaml.
+        - repoURL: "{{ .repo | default .values.platform }}"
+          targetRevision: '{{ if .repo }}deploy{{ else }}main{{ end }}'
+          ref: released
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: *name
+      # Passwords are made up when a site is first deployed, and stay as they are from then on.
+      ignoreDifferences: [{ kind: Secret, jsonPointers: [/data] }]
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        retry: # for the reasons in infra/apps.yaml
+          limit: -1
+          refresh: true
+          backoff: { duration: 5s, factor: 2, maxDuration: 30s }
+        syncOptions: [CreateNamespace=true, ApplyOutOfSyncOnly=true, RespectIgnoreDifferences=true]

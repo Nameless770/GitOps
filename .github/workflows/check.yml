@@ -1,0 +1,16 @@
+# A mistake in a site's file is caught here too, because GitHub sends an e-mail about it and
+# Argo CD does not.
+name: Check the sites
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash charts/site/check.sh

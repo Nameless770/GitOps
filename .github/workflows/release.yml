@@ -1,0 +1,94 @@
+# For the sites that run on this platform. A site's own repository calls this after a push: see
+# sites/README.md. It builds the site's image, scans it and publishes it, then commits the version
+# to the deploy branch of that same repository, where Argo CD looks.
+name: Release a site
+
+on:
+  workflow_call:
+    inputs:
+      folders:
+        description: Folders with a Dockerfile, when there are several or it is not at the top
+        type: string
+        default: .
+
+# A newer push takes over, so an older version can never be deployed after it.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Build, scan and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+      packages: write # the calling repository's own container registry, nothing else
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # ghcr.io/you/shop, or ghcr.io/you/shop-client for the Dockerfile in a folder called client.
+      - name: Build
+        env:
+          FOLDERS: ${{ inputs.folders }}
+        run: |
+          for folder in $FOLDERS; do
+            image=$GITHUB_REPOSITORY
+            [ "$folder" = . ] || image+=-${folder##*/}
+            image=ghcr.io/${image,,}:$GITHUB_SHA
+            docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$image" "$folder"
+            images+=" $image"
+          done
+          echo "IMAGES=$images" >> "$GITHUB_ENV"
+
+      # Run from the scanner's own image, pinned by digest: the README has the reason. It runs in the
+      # repository's folder, so that it finds a .trivyignore there.
+      - name: Scan with Trivy
+        run: |
+          for image in $IMAGES; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/site:ro" -w /site \
+              ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$image"
+          done
+
+      - name: Publish
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for image in $IMAGES; do docker push "$image"; done
+
+  deploy:
+    name: Deploy
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    # The only job that may write to the repository, so nothing but these lines runs in it.
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Commit the version
+        run: |
+          if git fetch -q --depth 1 origin deploy; then
+            git switch -q -c deploy FETCH_HEAD
+          else
+            git switch -q --orphan deploy # the first release
+            # If Vercel has this repository as well, it would try to build this branch every time.
+            echo '{ "git": { "deploymentEnabled": false } }' > vercel.json
+            git add vercel.json
+          fi
+          echo "version: '$GITHUB_SHA'" > version.yaml
+          git add version.yaml
+          git diff --cached --quiet && exit 0 # a re-run of a deployed commit
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm "deploy: ${GITHUB_SHA::7}"
+          git push -q origin deploy

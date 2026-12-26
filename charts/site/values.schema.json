@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/container",
+  "required": ["port"],
+  "$defs": {
+    "container": {
+      "type": "object",
+      "required": ["image"],
+      "additionalProperties": false,
+      "properties": {
+        "repo": { "type": "string", "pattern": "^https://" },
+        "version": { "type": "string" },
+        "image": { "type": "string", "minLength": 1 },
+        "command": { "$ref": "#/$defs/command" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "health": { "anyOf": [{ "type": "string", "pattern": "^/" }, { "$ref": "#/$defs/command" }] },
+        "migrate": { "$ref": "#/$defs/command" },
+        "secrets": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*[A-Za-z0-9]$" }
+        },
+        "environment": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "number", "boolean"] }
+        },
+        "storage": { "type": "string", "pattern": "^/." },
+        "replicas": { "type": "integer", "minimum": 1 },
+        "maxReplicas": { "type": "integer", "minimum": 1 },
+        "memory": { "type": "string", "pattern": "^[1-9][0-9]*[MG]i$" },
+        "services": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z]([a-z0-9-]*[a-z0-9])?$" },
+          "additionalProperties": {
+            "$ref": "#/$defs/container",
+            "properties": { "repo": false, "version": false, "services": false }
+          }
+        }
+      },
+      "dependentSchemas": {
+        "storage": { "properties": { "replicas": { "const": 1 }, "maxReplicas": { "const": 1 } } }
+      }
+    },
+    "command": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+  }
+}

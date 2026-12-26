@@ -1,0 +1,4 @@
+apiVersion: v2
+name: site
+description: One site. Its file in sites/ fills this in, and example.yaml explains every setting.
+version: 1.0.0

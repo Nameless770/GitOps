@@ -14,12 +14,24 @@ helmCharts:
     releaseName: blackbox
     namespace: monitoring
     valuesInline:
+      # For the sites in sites/. Being sent on, say to /login, counts as up: following it would
+      # fail, because names that end in .localhost mean nothing in here.
+      config:
+        modules:
+          site:
+            prober: http
+            timeout: 5s
+            http:
+              preferred_ip_protocol: ip4
+              follow_redirects: false
+              valid_status_codes: [200, 201, 202, 203, 204, 301, 302, 303, 307, 308]
       serviceMonitor:
         enabled: true
         defaults: { interval: 10s, scrapeTimeout: 8s }
         targets:
           # Asks for the site the way a visitor does: through the ingress, by host name. The
           # answer covers the ingress, a pod and the database, so one check means "it works".
+          # Only Cliniqo is listed: the sites in sites/ bring their own.
           - name: cliniqo
             url: http://traefik.kube-system/api/health
             hostname: cliniqo.localhost
@@ -36,7 +48,7 @@ patches:
         path: /metadata/annotations/argocd.argoproj.io~1sync-options
         value: ServerSideApply=true
 configMapGenerator:
-  - name: cliniqo-dashboard
+  - name: sites-dashboard
     namespace: monitoring
-    files: [cliniqo.json]
+    files: [sites.json]
     options: { disableNameSuffixHash: true } # Grafana's values name it

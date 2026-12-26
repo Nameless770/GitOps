@@ -1,6 +1,6 @@
 {
- "uid": "cliniqo",
- "title": "Cliniqo",
+ "uid": "sites",
+ "title": "Sites",
  "schemaVersion": 41,
  "editable": false,
  "refresh": "10s",
@@ -10,18 +10,34 @@
  },
  "timezone": "browser",
  "graphTooltip": 1,
+ "templating": {
+  "list": [
+   {
+    "name": "site",
+    "label": "Site",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prometheus"
+    },
+    "query": "label_values(probe_success, target)",
+    "refresh": 2,
+    "sort": 1
+   }
+  ]
+ },
  "links": [
   {
    "type": "link",
-   "title": "Cliniqo",
-   "url": "http://cliniqo.localhost:8090",
+   "title": "Open the site",
+   "url": "http://${site}.localhost:8090",
    "icon": "external link",
    "targetBlank": true
   },
   {
    "type": "link",
    "title": "Argo CD",
-   "url": "http://argocd.localhost:8090/applications/argocd/cliniqo",
+   "url": "http://argocd.localhost:8090/applications/argocd/${site}",
    "icon": "external link",
    "targetBlank": true
   },
@@ -52,7 +68,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "probe_success{target=\"cliniqo\"}",
+     "expr": "probe_success{target=\"$site\"}",
      "legendFormat": "__auto",
      "instant": true,
      "range": false
@@ -124,7 +140,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "count by (version) (label_replace(kube_pod_container_info{namespace=\"cliniqo\",container=\"cliniqo\"}, \"version\", \"$1\", \"image\", \".*:(.{1,7}).*\"))",
+     "expr": "count by (version) (label_replace(kube_pod_container_info{namespace=\"$site\",container=\"$site\"}, \"version\", \"$1\", \"image\", \".*:(.{1,7}).*\"))",
      "legendFormat": "{{version}}",
      "instant": true,
      "range": false
@@ -167,7 +183,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "kube_deployment_status_replicas_ready{namespace=\"cliniqo\"}",
+     "expr": "count(kube_pod_status_ready{namespace=\"$site\",condition=\"true\"} == 1 and on (pod) kube_pod_container_info{namespace=\"$site\",container=\"$site\"}) or vector(0)",
      "legendFormat": "__auto",
      "instant": true,
      "range": false
@@ -206,7 +222,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(rate(traefik_router_requests_total{service=\"cliniqo-cliniqo-80@kubernetes\"}[$__rate_interval]))",
+     "expr": "sum(rate(traefik_router_requests_total{service=\"$site-$site-80@kubernetes\"}[$__rate_interval]))",
      "legendFormat": "__auto",
      "instant": true,
      "range": false
@@ -249,7 +265,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "(sum(rate(traefik_router_requests_total{service=\"cliniqo-cliniqo-80@kubernetes\",code=~\"5..\"}[$__rate_interval])) or vector(0)) / sum(rate(traefik_router_requests_total{service=\"cliniqo-cliniqo-80@kubernetes\"}[$__rate_interval]))",
+     "expr": "(sum(rate(traefik_router_requests_total{service=\"$site-$site-80@kubernetes\",code=~\"5..\"}[$__rate_interval])) or vector(0)) / sum(rate(traefik_router_requests_total{service=\"$site-$site-80@kubernetes\"}[$__rate_interval]))",
      "legendFormat": "__auto",
      "instant": true,
      "range": false
@@ -304,7 +320,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "histogram_quantile(0.95, sum by (le) (rate(traefik_router_request_duration_seconds_bucket{service=\"cliniqo-cliniqo-80@kubernetes\"}[$__rate_interval])))",
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(traefik_router_request_duration_seconds_bucket{service=\"$site-$site-80@kubernetes\"}[$__rate_interval])))",
      "legendFormat": "__auto",
      "instant": true,
      "range": false
@@ -346,14 +362,14 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "probe_success{target=\"cliniqo\"}",
+     "expr": "probe_success{target=\"$site\"}",
      "legendFormat": "Site",
      "instant": false,
      "range": true
     },
     {
      "refId": "B",
-     "expr": "max(ALERTS{alertname=\"CliniqoDown\",alertstate=\"firing\"}) * 2 or max(ALERTS{alertname=\"CliniqoDown\",alertstate=\"pending\"}) or vector(0)",
+     "expr": "max(ALERTS{alertname=\"SiteDown\",target=~\"$site|\",alertstate=\"firing\"}) * 2 or max(ALERTS{alertname=\"SiteDown\",target=~\"$site|\",alertstate=\"pending\"}) or vector(0)",
      "legendFormat": "Alert",
      "instant": false,
      "range": true
@@ -463,21 +479,21 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(rate(traefik_router_requests_total{service=\"cliniqo-cliniqo-80@kubernetes\",code=~\"[23]..\"}[$__rate_interval]))",
+     "expr": "sum(rate(traefik_router_requests_total{service=\"$site-$site-80@kubernetes\",code=~\"[23]..\"}[$__rate_interval]))",
      "legendFormat": "Answered (2xx, 3xx)",
      "instant": false,
      "range": true
     },
     {
      "refId": "B",
-     "expr": "sum(rate(traefik_router_requests_total{service=\"cliniqo-cliniqo-80@kubernetes\",code=~\"4..\"}[$__rate_interval]))",
+     "expr": "sum(rate(traefik_router_requests_total{service=\"$site-$site-80@kubernetes\",code=~\"4..\"}[$__rate_interval]))",
      "legendFormat": "Refused (4xx)",
      "instant": false,
      "range": true
     },
     {
      "refId": "C",
-     "expr": "sum(rate(traefik_router_requests_total{service=\"cliniqo-cliniqo-80@kubernetes\",code=~\"5..\"}[$__rate_interval]))",
+     "expr": "sum(rate(traefik_router_requests_total{service=\"$site-$site-80@kubernetes\",code=~\"5..\"}[$__rate_interval]))",
      "legendFormat": "Failed (5xx)",
      "instant": false,
      "range": true
@@ -572,14 +588,14 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "histogram_quantile(0.5, sum by (le) (rate(traefik_router_request_duration_seconds_bucket{service=\"cliniqo-cliniqo-80@kubernetes\"}[$__rate_interval])))",
+     "expr": "histogram_quantile(0.5, sum by (le) (rate(traefik_router_request_duration_seconds_bucket{service=\"$site-$site-80@kubernetes\"}[$__rate_interval])))",
      "legendFormat": "Half are faster than",
      "instant": false,
      "range": true
     },
     {
      "refId": "B",
-     "expr": "histogram_quantile(0.95, sum by (le) (rate(traefik_router_request_duration_seconds_bucket{service=\"cliniqo-cliniqo-80@kubernetes\"}[$__rate_interval])))",
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(traefik_router_request_duration_seconds_bucket{service=\"$site-$site-80@kubernetes\"}[$__rate_interval])))",
      "legendFormat": "95% are faster than",
      "instant": false,
      "range": true
@@ -660,7 +676,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "count by (version) (label_replace(kube_pod_container_info{namespace=\"cliniqo\",container=\"cliniqo\"}, \"version\", \"$1\", \"image\", \".*:(.{1,7}).*\") and on (pod) kube_pod_status_ready{namespace=\"cliniqo\",condition=\"true\"} == 1)",
+     "expr": "count by (version) (label_replace(kube_pod_container_info{namespace=\"$site\",container=\"$site\"}, \"version\", \"$1\", \"image\", \".*:(.{1,7}).*\") and on (pod) kube_pod_status_ready{namespace=\"$site\",condition=\"true\"} == 1)",
      "legendFormat": "{{version}}",
      "instant": false,
      "range": true
@@ -709,8 +725,15 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"cliniqo\",container=\"cliniqo\"}[$__rate_interval]))",
+     "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$site\",container=\"$site\"}[$__rate_interval]))",
      "legendFormat": "{{pod}}",
+     "instant": false,
+     "range": true
+    },
+    {
+     "refId": "B",
+     "expr": "max(kube_pod_container_resource_requests{namespace=\"$site\",container=\"$site\",resource=\"cpu\"}) * max(kube_horizontalpodautoscaler_spec_target_metric{namespace=\"$site\",metric_name=\"cpu\"}) / 100",
+     "legendFormat": "More pods above this",
      "instant": false,
      "range": true
     }
@@ -724,30 +747,44 @@
       "lineWidth": 2,
       "fillOpacity": 0,
       "showPoints": "never",
-      "axisSoftMin": 0,
-      "thresholdsStyle": {
-       "mode": "dashed"
-      }
+      "axisSoftMin": 0
      },
      "color": {
       "mode": "fixed",
       "fixedColor": "#338ced"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "More pods above this"
+      },
+      "properties": [
        {
-        "value": null,
-        "color": "transparent"
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#fbb315"
+        }
        },
        {
-        "value": 0.14,
-        "color": "#fbb315"
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          10,
+          10
+         ]
+        }
+       },
+       {
+        "id": "custom.lineWidth",
+        "value": 1
        }
       ]
      }
-    },
-    "overrides": []
+    ]
    },
    "options": {
     "legend": {
@@ -779,8 +816,15 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"cliniqo\",container=\"cliniqo\"})",
+     "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"$site\",container=\"$site\"})",
      "legendFormat": "{{pod}}",
+     "instant": false,
+     "range": true
+    },
+    {
+     "refId": "B",
+     "expr": "max(kube_pod_container_resource_limits{namespace=\"$site\",container=\"$site\",resource=\"memory\"})",
+     "legendFormat": "Limit",
      "instant": false,
      "range": true
     }
@@ -794,31 +838,44 @@
       "lineWidth": 2,
       "fillOpacity": 0,
       "showPoints": "never",
-      "axisSoftMin": 0,
-      "axisSoftMax": 419430400,
-      "thresholdsStyle": {
-       "mode": "dashed"
-      }
+      "axisSoftMin": 0
      },
      "color": {
       "mode": "fixed",
       "fixedColor": "#338ced"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Limit"
+      },
+      "properties": [
        {
-        "value": null,
-        "color": "transparent"
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#fbb315"
+        }
        },
        {
-        "value": 402653184,
-        "color": "#fbb315"
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          10,
+          10
+         ]
+        }
+       },
+       {
+        "id": "custom.lineWidth",
+        "value": 1
        }
       ]
      }
-    },
-    "overrides": []
+    ]
    },
    "options": {
     "legend": {

@@ -1,18 +1,21 @@
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
-  name: cliniqo
+  name: sites
 spec:
   groups:
-    - name: cliniqo
+    - name: sites
       rules:
-        - alert: CliniqoDown
-          # absent(): if the check itself stops reporting, nobody knows the site is up.
-          expr: probe_success{target="cliniqo"} == 0 or absent(probe_success{target="cliniqo"})
+        - alert: SiteDown
+          # last_over_time(): a site that is taken away leaves its last answer behind for minutes.
+          # absent(): if the checks themselves stop reporting, nobody knows the sites are up.
+          expr: last_over_time(probe_success[30s]) == 0 or absent(probe_success)
           for: 1m
           labels: { severity: critical }
           annotations:
-            summary: Cliniqo is down
+            summary: "{{ with $labels.target }}{{ . }} is down{{ else }}No site is being checked{{ end }}"
             description: >-
-              http://cliniqo.localhost has not answered its health check for a minute. Start with
-              the last commit in this repository: git revert undoes a bad deployment.
+              {{ with $labels.target }}http://{{ . }}.localhost:8090 has not answered its health check
+              for a minute. Start with the last commit that changed it: git revert undoes a bad
+              deployment.{{ else }}The health checks themselves have stopped, so the sites may be up
+              or down. Look at the monitoring application in Argo CD.{{ end }}
