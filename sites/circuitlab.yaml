@@ -1,0 +1,38 @@
+# The CircuitLab API and its documentation. The desktop app cannot use this copy on Windows, where
+# browsers know names that end in .localhost but Node does not.
+repo: https://github.com/Nameless770/CircuitLab.git
+image: ghcr.io/nameless770/circuitlab
+port: 3000
+health: /health
+migrate: [node_modules/.bin/prisma, migrate, deploy, --config, packages/database/prisma.config.ts]
+secrets: [JWT_SECRET, POSTGRES_PASSWORD]
+environment:
+  DATABASE_URL: postgresql://circuitlab:$(POSTGRES_PASSWORD)@postgres:5432/circuitlab
+  REDIS_URL: redis://redis:6379
+  JOB_CONCURRENCY: 0 # big truth tables are for the worker
+  SIMULATION_WORKERS: 2 # one per processor, the default, can fill the memory limit
+  TRUST_PROXY: 1 # the platform's ingress
+
+services:
+  worker:
+    image: ghcr.io/nameless770/circuitlab
+    command: [node, apps/api/dist/worker.js]
+    secrets: [POSTGRES_PASSWORD]
+    environment:
+      DATABASE_URL: postgresql://circuitlab:$(POSTGRES_PASSWORD)@postgres:5432/circuitlab
+      REDIS_URL: redis://redis:6379
+      JOB_CONCURRENCY: 1
+      SIMULATION_WORKERS: 2
+  postgres:
+    image: postgres:18-alpine
+    port: 5432
+    storage: /var/lib/postgresql
+    health: [pg_isready, -U, circuitlab, -d, circuitlab]
+    secrets: [POSTGRES_PASSWORD]
+    environment: { POSTGRES_USER: circuitlab, POSTGRES_DB: circuitlab }
+  redis:
+    image: redis:8-alpine
+    command: [redis-server, --appendonly, "yes"] # queued jobs outlive a restart
+    port: 6379
+    storage: /data
+    health: [redis-cli, ping]

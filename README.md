@@ -3,8 +3,9 @@
 This repository runs websites on Kubernetes. One push to a site builds it, scans it and deploys
 it, and Grafana shows it happening. Nobody runs a deploy command.
 
-The first site is [Cliniqo](https://github.com/Nameless770/Cliniqo), a clinic management app.
-Any other needs [one short file](#add-a-site).
+It runs [Cliniqo](https://github.com/Nameless770/Cliniqo), a clinic management app, and
+[CircuitLab](https://github.com/Nameless770/CircuitLab), a simulator for digital circuits. Any
+other site needs [one short file](#add-a-site).
 
 ```mermaid
 flowchart TB
@@ -137,6 +138,7 @@ these answer, on this machine only:
 | | |
 | --- | --- |
 | Cliniqo | <http://cliniqo.localhost:8090/login> |
+| CircuitLab | <http://circuitlab.localhost:8090> |
 | Another site | `http://NAME.localhost:8090`, where `NAME.yaml` is its file in `sites/` |
 | Grafana | <http://grafana.localhost:8090> |
 | Argo CD | <http://argocd.localhost:8090>, user `admin`, password from `terraform -chdir=infra output -raw argocd_password` |
@@ -170,7 +172,8 @@ built from.
 
 To run other sites without Cliniqo, fork only this repository. Take Cliniqo out of `sources` in
 `infra/main.tf` before the first start, and out of `targets` in
-`apps/monitoring/kustomization.yaml`.
+`apps/monitoring/kustomization.yaml`. A copy also runs CircuitLab, until you delete
+`sites/circuitlab.yaml`.
 
 ## What is where
 
@@ -215,6 +218,7 @@ name starts with, so `cliniqo-postgres` goes to `cliniqo`.
 ## What it does not do
 
 One machine, so if it is off, so are the sites, and only that machine can open them. Its memory
-decides how many fit: the server may use 2.75 GB, and the platform and Cliniqo need 1.5 GB of that.
+decides how many fit: the server may use 2.75 GB. The platform and Cliniqo need 1.5 GB of that, and
+CircuitLab 0.3 GB.
 No private repositories or images, because those would take a stored key. No database backups. No
 HTTPS in the browser. The alert shows in Grafana and Prometheus but does not message anyone yet.
